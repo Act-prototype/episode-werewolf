@@ -3,13 +3,13 @@ import { useRouter } from "expo-router";
 import { PressableScale } from "./PressableScale";
 import { Icon } from "./Icon";
 import { colors, radius, space, type } from "@/theme/tokens";
-export function ShopLink({ bundles = false }: { bundles?: boolean }) {
+export function ShopLink() {
   const router = useRouter();
-  return <PressableScale accessibilityRole="button" accessibilityLabel={bundles ? "まとめ買いをショップで見る" : "トピックショップを開く"}
-    onPress={() => router.push({ pathname: "/shop", params: { section: bundles ? "packs" : "topics" } })} style={styles.root}>
+  return <PressableScale accessibilityRole="button" accessibilityLabel="テーマショップを開く"
+    onPress={() => router.push("/shop")} style={styles.root}>
     <Icon name="shop" size={28} />
-    <View style={styles.copy}><Text style={styles.title}>{bundles ? "まとめ買いでもっとお得に" : "トピックショップ"}</Text>
-      {!bundles && <Text style={styles.note}>次の一戦が盛り上がるお題、見つけよう。</Text>}</View>
+    <View style={styles.copy}><Text style={styles.title}>テーマショップ</Text>
+      <Text style={styles.note}>次の一戦が盛り上がるお題、見つけよう。</Text></View>
     <Icon name="forward" size={20} />
   </PressableScale>;
 }

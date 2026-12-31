@@ -337,7 +337,7 @@ async function main() {
   await test('設定の初期テーマは解放済みから選び、乱数の全区間でロック済みを除く', () => {
     const math = Object.create(Math); let sample = 0; math.random = () => sample;
     const library = loader({}, math)('src/game/episodeThemes.ts');
-    for (const available of [[], themes.FREE_CATEGORIES, [...themes.FREE_CATEGORIES, '食べ物の話']]) {
+    for (const available of [[], themes.FREE_CATEGORIES, [...themes.FREE_CATEGORIES, 'お金の使い方']]) {
       const reached = new Set();
       for (let i = 0; i < 1000; i++) { sample = i / 1000; const topic = library.getRandomTopic(available); reached.add(topic.category); }
       assert.deepEqual([...reached].sort(), [...new Set([...themes.FREE_CATEGORIES, ...available])].sort());

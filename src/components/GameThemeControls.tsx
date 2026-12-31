@@ -22,7 +22,7 @@ export function GameThemeControls({ selected, customTopic, onShuffle, onChange }
       <AppButton size="sm" label="このテーマで遊ぶ" disabled={!normalizeCustomTopic(draft)}
         onPress={() => { onChange(CUSTOM_THEME, normalizeCustomTopic(draft)); setPanel(null); }} />
     </View>}
-    <AppButton variant="outline" size="sm" label={panel === "topics" ? "トピックを閉じる" : "トピックを選ぶ"}
+    <AppButton variant="outline" size="sm" label={panel === "topics" ? "テーマを閉じる" : "テーマを選ぶ"}
       onPress={() => setPanel(panel === "topics" ? null : "topics")} />
     {panel === "topics" && <ThemePicker mode="play" selected={selected} onSelect={(category, availableCategories) => { onChange(category, undefined, availableCategories); setPanel(null); }} />}
   </View>;

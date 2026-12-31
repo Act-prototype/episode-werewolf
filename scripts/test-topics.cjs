@@ -27,30 +27,37 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 const load = loader();
 const themes = load("src/game/episodeThemes.ts");
 const catalog = load("src/game/topicCatalog.ts");
-const { topics, topicProducts, packs, singleProducts, allTopicsProduct, categoriesForEntitlements, missingTopics, remainingPurchaseCost } = catalog;
+const { topics, topicProducts, packs, packForTopic, allTopicsProduct, categoriesForEntitlements, missingTopics, compareBundle } = catalog;
 let count = 0;
 async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`); }
 
 async function main() {
-  await test("3 fixed free topics, 12 paid topics, 7 prompts each", () => {
-    assert.deepEqual(plain(themes.FREE_CATEGORIES), ["恥ずかしい失敗談", "初めての経験", "本音トーク"]);
-    assert.equal(topics.filter((topic) => topic.free).length, 3);
-    assert.equal(singleProducts.length, 12);
-    assert.equal(new Set(topicProducts.map((product) => product.id)).size, 17);
-    for (const topic of topics) { assert.equal(topic.topics.length, 7); assert.ok(topic.topics.includes(topic.preview)); }
+  await test("19 themes and 154 distinct prompts, including 24 free", () => {
+    assert.deepEqual(plain(themes.FREE_CATEGORIES), ["妙なこだわり", "今なら笑える失敗", "ちょっとした幸せ"]);
+    assert.equal(topics.length, 19);
+    const prompts = topics.flatMap(t => t.topics);
+    assert.equal(prompts.length, 154);
+    assert.equal(new Set(prompts).size, 154);
+    assert.equal(topics.filter(t => t.free).flatMap(t => t.topics).length, 24);
   });
-  await test("packs partition the paid library; bulk prices are lower", () => {
-    assert.equal(packs.length, 4);
-    assert.deepEqual(plain(packs.flatMap((pack) => pack.topicIds).sort()), plain(allTopicsProduct.topicIds.slice().sort()));
-    for (const pack of packs) { assert.equal(pack.topicIds.length, 3); assert.ok(pack.price < 3 * 120); }
-    assert.ok(allTopicsProduct.price < packs.reduce((sum, pack) => sum + pack.price, 0));
+  await test("each locked theme opens its own pack, no singles or overlap", () => {
+    assert.deepEqual(plain(packs.map(catalog.promptCount)), [25,24,31,26,24]);
+    assert.equal(catalog.promptCount(allTopicsProduct), 130);
+    assert.equal(new Set(topicProducts.map(p => p.id)).size, 6);
+    for (const t of topics) {
+      const pack = packForTopic(t.id);
+      if (t.free) { assert.equal(pack, undefined); continue; }
+      assert.equal(packs.filter(p => p.topicIds.includes(t.id)).length, 1);
+      assert.equal(pack.price, 300);
+      assert.ok(catalog.includedTopics(pack).some(t => t.topics.includes(pack.preview)));
+    }
   });
   await test("unowned, unknown, and stale selections cannot draw paid prompts", () => {
     for (const theme of [themes.SHUFFLE_THEME, ...topics.map((topic) => topic.category), "deleted-category"]) {
       for (let draw = 0; draw < 100; draw++) assert.ok(themes.FREE_CATEGORIES.includes(themes.getTopicForTheme(theme).category));
     }
   });
-  await test("single, pack, complete, and revoked entitlements determine the library", () => {
+  await test("pack, complete, and revoked entitlements determine the library", () => {
     for (const product of topicProducts) {
       const ids = product.topicIds.map((id) => `topic_${id}`);
       const available = categoriesForEntitlements(ids);
@@ -99,30 +106,21 @@ async function main() {
     assert.deepEqual(plain(custom), { category: themes.CUSTOM_THEME, topic: "私だけの話" });
     assert.ok(themes.FREE_CATEGORIES.includes(themes.getTopicForTheme(themes.CUSTOM_THEME, [], " ").category));
   });
-  await test("partial ownership routes to the cheapest remaining singles/packs", () => {
-    const pack = packs[0];
-    assert.equal(remainingPurchaseCost(pack, themes.FREE_CATEGORIES), 360);
-    const one = categoriesForEntitlements([`topic_${pack.topicIds[0]}`]);
-    assert.equal(remainingPurchaseCost(pack, one), 240);
-    assert.equal(remainingPurchaseCost(allTopicsProduct, themes.FREE_CATEGORIES), 1200);
-    const ownedPack = categoriesForEntitlements(pack.topicIds.map((id) => `topic_${id}`));
-    assert.equal(remainingPurchaseCost(allTopicsProduct, ownedPack), 900);
-    assert.equal(remainingPurchaseCost(allTopicsProduct, categoriesForEntitlements(allTopicsProduct.topicIds.map((id) => `topic_${id}`))), 0);
+  await test("compare only unowned packs against the full set", () => {
+    for (let i = 0; i <= packs.length; i++) {
+      const owned = categoriesForEntitlements(packs.slice(0, i).flatMap(p => p.topicIds.map(id => "topic_" + id)));
+      const result = compareBundle(owned, []);
+      assert.equal(result.cheaperSeparately, i >= 2 && i < 5);
+      if (i < 2) assert.match(result.label, i ? /220/ : /520/);
+    }
   });
-  await test("new customers can buy every bundle; only cheaper alternatives redirect", () => {
-    for (const product of topicProducts) assert.equal(catalog.shouldBuySeparately(product, themes.FREE_CATEGORIES), false);
-    const one = categoriesForEntitlements(["topic_relationships"]);
-    assert.equal(catalog.shouldBuySeparately(packs[0], one), true);
-    const onePack = categoriesForEntitlements(packs[0].topicIds.map((id) => `topic_${id}`));
-    assert.equal(catalog.shouldBuySeparately(allTopicsProduct, onePack), true);
-    assert.equal(catalog.shouldBuySeparately(packs[0], onePack), false);
-  });
-  await test("live prices and currencies drive comparisons without invented discounts", () => {
-    const prices = topicProducts.map((product) => ({ id: product.id, amount: product.kind === "single" ? 150 : product.kind === "pack" ? 360 : 1200, currency: "JPY", formatted: "store price" }));
-    assert.equal(catalog.productPriceLabel(singleProducts[0], prices), "store price");
-    assert.equal(remainingPurchaseCost(packs[0], themes.FREE_CATEGORIES, prices), 450);
-    assert.match(catalog.productSavingsLabel(packs[0], prices), /90/);
-    assert.equal(catalog.productSavingsLabel(packs[0], prices.filter((price) => price.id !== "topic_romance")), "関連するトピックをまとめて追加");
+  await test("incomplete or mixed currencies cannot claim savings", () => {
+    const prices = topicProducts.map(p => ({ id: p.id, amount: p.kind === "pack" ? 360 : 1200, currency: "JPY", formatted: "store price" }));
+    assert.equal(catalog.productPriceLabel(packs[0], prices), "store price");
+    assert.match(compareBundle([], prices).label, /600/);
+    assert.equal(compareBundle([], prices.slice(1)).label, "");
+    prices[0].currency = "USD";
+    assert.equal(compareBundle([], prices).label, "");
   });
 
   let purchased = 0;
@@ -141,13 +139,13 @@ async function main() {
     getProducts: async (ids, kind) => {
       assert.equal(kind, "NON_SUBSCRIPTION");
       if (productsFail) throw new Error("offline");
-      return ids.map((id) => ({ identifier: id, priceString: "¥120", price: 120, currencyCode: "JPY" }));
+      return ids.map((id) => ({ identifier: id, priceString: "¥300", price: 300, currencyCode: "JPY" }));
     },
     purchaseStoreProduct: async (product) => {
       purchased++;
       if (cancelled) throw { userCancelled: true };
       if (failed) throw new Error("pending or network error");
-      assert.ok(product.identifier.startsWith("topic_") || product.identifier.startsWith("pack_") || product.identifier === "all_topics_v1");
+      assert.equal(product.identifier, "pack_love");
       return { customerInfo: info };
     },
     restorePurchases: async () => info,
@@ -163,7 +161,7 @@ async function main() {
     info = { entitlements: { active: { topic_romance: {} } } };
     const updates = [];
     const snapshot = await billing.initializeBilling((ids) => updates.push(plain(ids)));
-    assert.equal(snapshot.products.length, 17);
+    assert.deepEqual(plain(snapshot.products.map(p => p.id)), ["pack_private","pack_love","pack_oops","pack_ordinary","pack_throwback","all_topics_v2"]);
     assert.deepEqual(plain(snapshot.entitlements), ["topic_romance"]);
     listener({ entitlements: { active: {} } });
     assert.deepEqual(updates.at(-1), []);
@@ -171,15 +169,15 @@ async function main() {
     assert.equal(listener, undefined);
   });
   await test("successful purchase returns active entitlement IDs; cancellation returns none", async () => {
-    assert.deepEqual(plain(await billing.purchaseTopicProduct("topic_romance")), ["topic_romance"]);
+    assert.deepEqual(plain(await billing.purchaseTopicProduct("pack_love")), ["topic_romance"]);
     cancelled = true;
-    assert.equal(await billing.purchaseTopicProduct("topic_romance"), null);
+    assert.equal(await billing.purchaseTopicProduct("pack_love"), null);
     cancelled = false;
     failed = true;
-    await assert.rejects(billing.purchaseTopicProduct("topic_romance"));
+    await assert.rejects(billing.purchaseTopicProduct("pack_love"));
     failed = false;
     const before = purchased;
-    await assert.rejects(billing.purchaseTopicProduct("invalid_product"));
+    await assert.rejects(billing.purchaseTopicProduct("topic_romance"));
     assert.equal(purchased, before);
   });
   await test("restore returns active rights; failed product fetch still updates existing rights", async () => {
@@ -193,12 +191,12 @@ async function main() {
   await test("missing keys, Expo Go and web cannot simulate or silently grant purchases", async () => {
     const unconfigured = loader(mocks)("src/game/purchases.native.ts");
     assert.ok(unconfigured.billingUnavailableReason());
-    await assert.rejects(unconfigured.purchaseTopicProduct("topic_romance"));
+    await assert.rejects(unconfigured.purchaseTopicProduct("pack_love"));
     constants.executionEnvironment = "storeClient";
     assert.ok(billing.billingUnavailableReason());
-    await assert.rejects(billing.purchaseTopicProduct("topic_romance"));
+    await assert.rejects(billing.purchaseTopicProduct("pack_love"));
     const web = loader()("src/game/purchases.ts");
-    await assert.rejects(web.purchaseTopicProduct("topic_romance"));
+    await assert.rejects(web.purchaseTopicProduct("pack_love"));
     assert.deepEqual(plain(await web.initializeBilling(() => {})), { entitlements: [], products: [] });
   });
   console.log(`\n${count} topic / billing checks passed.`);

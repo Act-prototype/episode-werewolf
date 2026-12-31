@@ -22,7 +22,7 @@
 - **expo-haptics** — 役職めくり・カード公開などの触覚フィードバック
 - **@expo/vector-icons (Material Icons)** — 絵文字は不使用。Google の Material Icons に統一
 - **@react-native-async-storage/async-storage** — 画面間のゲーム状態の受け渡し
-- トピック購入 … RevenueCat（iOS / Androidの非消費型アプリ内課金）
+- テーマ購入（5パック・全部入り、無料分を含め全19テーマ154問） … RevenueCat（iOS / Androidの非消費型アプリ内課金）
 - 自分でテーマを作成 … 無料・最大40文字
 
 ## ディレクトリ構成
@@ -33,7 +33,7 @@ app/                  Expo Router の画面（ルート）
   index.tsx           モード選択（トップ）
   setup-normal.tsx    通常モード設定
   setup-card.tsx      カードモード設定
-  shop.tsx            トピックショップ・試し読み・買い切り購入
+  shop.tsx            テーマショップ・試し読み・買い切り購入
   role-reveal.tsx     役職確認（カードめくり演出）
   game.tsx            通常モード本編（フェーズ進行・議論タイマー・投票）
   card-game.tsx       カードモード本編（カード選択〜ダウト〜公開）
