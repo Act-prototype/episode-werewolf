@@ -1,0 +1,39 @@
+name: iOS TestFlight
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release/testflight-*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:topics
+      - run: node scripts/test-normal-game.cjs
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Build iOS and submit to TestFlight
+        run: |
+          eas build --platform ios --profile production --non-interactive --wait \
+            --auto-submit --message "$GITHUB_SHA" \
+            --what-to-test '新アイコン、無料の3テーマ、自作のお題、鍵付きテーマから該当パックの試し読み、ノーマル・カード両モードでの再戦を確認してください。'
