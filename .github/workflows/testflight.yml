@@ -33,7 +33,23 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
       - name: Build iOS and submit to TestFlight
+        if: ${{ !startsWith(github.ref_name, 'release/testflight-submit-') }}
+        run: eas build --platform ios --profile production --non-interactive --wait --auto-submit --message "$GITHUB_SHA"
+      - name: Submit an existing iOS build without rebuilding
+        if: startsWith(github.ref_name, 'release/testflight-submit-')
         run: |
-          eas build --platform ios --profile production --non-interactive --wait \
-            --auto-submit --message "$GITHUB_SHA" \
-            --what-to-test '新アイコン、無料の3テーマ、自作のお題、鍵付きテーマから該当パックの試し読み、ノーマル・カード両モードでの再戦を確認してください。'
+          id="${GITHUB_REF_NAME#release/testflight-submit-}"
+          [[ "$id" =~ ^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$ ]]
+          while true; do
+            status=$(eas build:view "$id" --json | node -e '
+              const build = JSON.parse(require("fs").readFileSync(0, "utf8"))
+              if (build.platform !== "IOS" || build.buildProfile !== "production") process.exit(1)
+              console.log(build.status)')
+            echo "iOS build $id: $status"
+            case "$status" in
+              FINISHED) break ;;
+              NEW|IN_QUEUE|IN_PROGRESS|PENDING_CANCEL|PENDING) sleep 45 ;;
+              *) exit 1 ;;
+            esac
+          done
+          eas submit --platform ios --profile production --id "$id" --non-interactive --wait
